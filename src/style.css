@@ -180,7 +180,7 @@ details textarea { margin-top: 10px; min-height: 190px; resize: vertical; line-h
 @media (max-width: 960px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
 }
-textarea.codearea { background: var(--code-bg); color: var(--code-fg); font: 12px/1.6 var(--mono); padding: 14px; border-radius: 8px; border: 1px solid transparent; width: 100%; resize: vertical; white-space: pre; overflow: auto; tab-size: 2; }
+textarea.codearea { background: transparent; position: relative; color: var(--code-fg); font: 12px/1.6 var(--mono); padding: 14px; border-radius: 8px; border: 1px solid transparent; width: 100%; resize: vertical; white-space: pre; overflow: auto; tab-size: 2; }
 textarea.codearea:focus { border-color: var(--accent); outline: none; }
 .parts { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
 .toprow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 14px; align-items: stretch; }
@@ -236,3 +236,10 @@ textarea.codearea:focus { border-color: var(--accent); outline: none; }
 .stop { border-left: 4px solid var(--g, var(--line)); }
 .stop.sel { border-left-color: var(--g); }
 .edge-label{font:600 11px Inter,sans-serif}
+.btn.on { border-color: var(--accent, #6b7cff); color: var(--accent, #6b7cff); }
+
+.codewrap { position: relative; background: var(--code-bg); border-radius: 8px; }
+.codeback { position: absolute; inset: 1px; padding: 14px 0; overflow: hidden; border-radius: 7px; pointer-events: none; }
+.codeline { height: 19.2px; }
+.codeline.mark { background: color-mix(in srgb, var(--g) 14%, transparent); box-shadow: inset 3px 0 0 var(--g); }
+.codeline.hot { background: color-mix(in srgb, var(--g) 42%, transparent); box-shadow: inset 4px 0 0 var(--g); }

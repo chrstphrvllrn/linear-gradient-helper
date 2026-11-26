@@ -34,8 +34,6 @@ export const DEFAULT_CSS = `#backgroundContainer {
     rgb(0 0 0 / calc(var(--image-overlay) * 0.27)) 5.3%,
     rgb(0 0 0 / 0) 17%
   );
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent);
-  mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent);
   pointer-events: none;
 }
 
@@ -51,8 +49,6 @@ export const DEFAULT_CSS = `#backgroundContainer {
     rgb(254 253 249 / calc(var(--image-overlay) * 0.22)) 19.3%,
     rgb(254 253 249 / 0) 33.2%
   );
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent);
-  mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent);
   pointer-events: none;
 }`;
 
@@ -339,4 +335,21 @@ export function gradientEdge(st: GradientState, threshold = 0.04): number | null
     return Math.round(edge * 10) / 10;
   }
   return null;
+}
+
+/**
+ * Which CSS line belongs to which stop, in the order `buildCSS` prints them
+ * (::before block first, then ::after). Keyed by line number.
+ */
+export function stopLineMarks(css: string, after: GradientState, before?: GradientState | null): Map<number, { id: number; index: number }> {
+  const order: { id: number; index: number }[] = [];
+  for (const st of [before, after]) {
+    if (st) sortedStops(st.stops).forEach((s) => order.push({ id: s.id, index: st.stops.findIndex((x) => x.id === s.id) }));
+  }
+  const out = new Map<number, { id: number; index: number }>();
+  let n = 0;
+  css.split('\n').forEach((line, i) => {
+    if (/^\s+rgb\(/.test(line) && n < order.length) out.set(i, order[n++]);
+  });
+  return out;
 }

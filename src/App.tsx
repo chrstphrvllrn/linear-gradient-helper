@@ -18,6 +18,7 @@ import {
   type Version,
   type Work,
   gradientEdge,
+  stopLineMarks,
 } from './css';
 import { NumField } from './NumField';
 import { CodeField } from './CodeField';
@@ -42,11 +43,19 @@ const SAMPLE_INFO = 'Sample screen · drop, paste or upload screenshots';
 const saved = loadState();
 if (saved) reserveIds(Math.max(...Object.values(saved.works).flatMap((w) => [...w.g.stops, ...(w.before?.stops ?? [])].map((x) => x.id))));
 
+// First visit: start on a blank stage instead of the sample screen.
+const firstBlank: ImageInfo | null = saved ? null : { id: crypto.randomUUID(), url: '', name: 'Blank stage', w: 1440, h: 800, blank: true };
+
 export function App() {
-  const [works, setWorks] = useState<Record<string, Work>>(() => saved?.works ?? freshWorks());
+  const [works, setWorks] = useState<Record<string, Work>>(() => {
+    if (saved) return saved.works;
+    const w = freshWorks();
+    if (firstBlank) w[firstBlank.id] = structuredClone(w.sample);
+    return w;
+  });
   const [edgeThr, setEdgeThr] = useState(4);
-  const [images, setImages] = useState<ImageInfo[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(saved?.activeImageId ?? null);
+  const [images, setImages] = useState<ImageInfo[]>(firstBlank ? [firstBlank] : []);
+  const [activeId, setActiveId] = useState<string | null>(saved ? saved.activeImageId : firstBlank!.id);
   const [extraIds, setExtraIds] = useState<string[]>(saved?.compareIds ?? []);
   const [restored, setRestored] = useState(!saved?.imageIds.length);
 
@@ -487,7 +496,7 @@ export function App() {
                 </button>
               </span>
             </h2>
-            <CssEditor css={css} onApply={applyCss} />
+            <CssEditor css={css} marks={stopLineMarks(css, afterG, beforeG)} selectedIds={selection} onApply={applyCss} />
             <details>
               <summary>Copy parts separately</summary>
               <div className="parts">
@@ -558,6 +567,13 @@ export function App() {
             <label className="chk" title="Dragging any stop moves all stops of this layer, keeping the distances between them.">
               <input type="checkbox" checked={moveAll} onChange={(e) => setMoveAll(e.target.checked)} /> Move together
             </label>
+            <button
+              className={'btn sm' + ((g.fade ?? 0) > 0 ? ' on' : '')}
+              title="Optional left/right edge mask: mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent)"
+              onClick={() => setG({ ...g, fade: (g.fade ?? 0) > 0 ? 0 : 15 })}
+            >
+              {(g.fade ?? 0) > 0 ? 'Remove mask' : 'Add mask'}
+            </button>
             <label className="chk" title="Preview only. Your real colors and the CSS are not changed.">
               <input type="checkbox" checked={redPreview} onChange={(e) => setRedPreview(e.target.checked)} /> Preview in red
             </label>
