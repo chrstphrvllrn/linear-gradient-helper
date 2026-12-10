@@ -49,6 +49,9 @@ function arrowDelta(e: KeyboardEvent): number {
 
 export function Stage({ gradient, selectedIds, overlay, fade, showGuides, edges, bg, image, onSelect, onSelectMany, onMove, onCommit, onFiles }: Props) {
   const frameRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  /** tallest the stage can be and still fit in the window below everything above it */
+  const [maxH, setMaxH] = useState<number | null>(null);
   const [size, setSize] = useState({ W: 0, H: 0 });
   const [dropping, setDropping] = useState(false);
   const dragDepth = useRef(0);
@@ -64,6 +67,26 @@ export function Stage({ gradient, selectedIds, overlay, fade, showGuides, edges,
     return () => ro.disconnect();
   }, []);
 
+  useEffect(() => {
+    const calc = () => {
+      const el = wrapRef.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      // leave room for whatever sits under the stage (thumbnails, gradient track) so it is on screen too
+      let below = 0;
+      for (let n = el.nextElementSibling; n; n = n.nextElementSibling) below += (n as HTMLElement).offsetHeight + 10;
+      setMaxH(Math.max(200, Math.floor(window.innerHeight - top - 24 - 12 - below)));
+    };
+    calc();
+    window.addEventListener('resize', calc);
+    const ro = new ResizeObserver(calc);
+    ro.observe(document.body);
+    return () => {
+      window.removeEventListener('resize', calc);
+      ro.disconnect();
+    };
+  }, []);
+
   const g = geom(size.W, size.H, gradient.angle);
   const big = Math.hypot(g.W, g.H);
   const ar = image ? image.w / image.h : 1.6;
@@ -77,6 +100,7 @@ export function Stage({ gradient, selectedIds, overlay, fade, showGuides, edges,
   return (
     <div
       className="wrap"
+      ref={wrapRef}
       onDragEnter={(e) => {
         e.preventDefault();
         dragDepth.current++;
@@ -99,7 +123,7 @@ export function Stage({ gradient, selectedIds, overlay, fade, showGuides, edges,
       <div
         className="frame"
         ref={frameRef}
-        style={{ '--ar': ar, background: bg } as CSSProperties}
+        style={{ '--ar': ar, ...(maxH ? { '--maxh': `${maxH}px` } : null), background: bg } as CSSProperties}
         onPointerDown={(e) => {
           if (!showGuides || (e.target as HTMLElement).closest('.handle') || e.button !== 0) return;
           const r = e.currentTarget.getBoundingClientRect();

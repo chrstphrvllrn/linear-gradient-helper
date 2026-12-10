@@ -28,10 +28,12 @@ export function CssEditor({ css, marks, selectedIds, onApply }: Props) {
       <div className="codewrap">
         <div className="codeback" aria-hidden="true">
           <div style={{ transform: `translate(${-scroll.x}px, ${-scroll.y}px)` }}>
-            {lines.map((_, i) => {
+            {lines.map((line, i) => {
               const m = draft === null ? marks.get(i) : undefined;
               const sel = !!m && selectedIds.includes(m.id);
-              return <div key={i} className={'codeline' + (m ? (sel ? ' hot' : ' mark') : '')} style={m ? ({ '--g': guideColor(m.index) } as CSSProperties) : undefined} />;
+              return <div key={i} className={'codeline' + (m ? (sel ? ' hot' : ' mark') : '')} style={m ? ({ '--g': guideColor(m.index) } as CSSProperties) : undefined}>
+                  {line.split(/(::before|::after)/).map((part, j) => (part === '::before' || part === '::after' ? <mark key={j} className={'pseudo ' + part.slice(2)}>{part}</mark> : part))}
+                </div>;
             })}
           </div>
         </div>
@@ -53,7 +55,7 @@ export function CssEditor({ css, marks, selectedIds, onApply }: Props) {
           }}
         />
       </div>
-      {err ? <p className="err">{err}</p> : <p className="sub">Edit or paste CSS here and the stage updates as you type. Colored lines are your stops.</p>}
+      {err && <p className="err">{err}</p>}
     </div>
   );
 }

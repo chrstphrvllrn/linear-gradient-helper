@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   buildCSS,
-  buildParts,
   clamp,
   defaultWork,
   hexToRgb,
@@ -21,7 +20,6 @@ import {
   stopLineMarks,
 } from './css';
 import { NumField } from './NumField';
-import { CodeField } from './CodeField';
 import { CssEditor } from './CssEditor';
 import { ComparePreview } from './ComparePreview';
 import { Stage, type EdgeLine, type ImageInfo } from './Stage';
@@ -55,7 +53,12 @@ const SIZE_GROUPS = {
 } as const satisfies Record<string, readonly (readonly [string, number, number])[]>;
 type SizeGroup = keyof typeof SIZE_GROUPS;
 
-const SAMPLE_INFO = 'Sample screen · drop, paste or upload screenshots';
+// Heroicons (outline): sun, moon, computer-desktop
+const THEME_ICONS = {
+  light: 'M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z',
+  dark: 'M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z',
+  system: 'M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0V12a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 12V5.25',
+} as const;
 
 const saved = loadState();
 if (saved) reserveIds(Math.max(...Object.values(saved.works).flatMap((w) => [...w.g.stops, ...(w.before?.stops ?? [])].map((x) => x.id))));
@@ -71,7 +74,23 @@ export function App() {
     return w;
   });
   const [edgeThr, setEdgeThr] = useState(4);
-  const [sizeGroup, setSizeGroup] = useState<SizeGroup>('Social');
+  const [theme, setTheme] = useState<'system' | 'light' | 'dark'>(() => {
+    const t = localStorage.getItem('lge:theme');
+    return t === 'light' || t === 'dark' ? t : 'system';
+  });
+  useEffect(() => {
+    if (theme === 'system') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.dataset.theme = theme;
+    localStorage.setItem('lge:theme', theme);
+  }, [theme]);
+  const [sizeOpen, setSizeOpen] = useState(false);
+  const [sizeQuery, setSizeQuery] = useState('');
+  useEffect(() => {
+    if (!sizeOpen) return;
+    const f = (e: KeyboardEvent) => e.key === 'Escape' && setSizeOpen(false);
+    window.addEventListener('keydown', f);
+    return () => window.removeEventListener('keydown', f);
+  }, [sizeOpen]);
   const [customW, setCustomW] = useState(728);
   const [customH, setCustomH] = useState(90);
   const [images, setImages] = useState<ImageInfo[]>(firstBlank ? [firstBlank] : []);
@@ -350,6 +369,14 @@ export function App() {
   const setSize = (w: number, h: number) =>
     setImages((cur) => cur.map((i) => (i.id === activeId ? { ...i, w: Math.round(clamp(w, 16, 10000)), h: Math.round(clamp(h, 16, 10000)) } : i)));
 
+  // There is always a stage to work on: if none is selected (first run, or all removed), open one.
+  useEffect(() => {
+    if (!restored || activeId) return;
+    if (images.length) setActiveId(images[0].id);
+    else addBlank();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored, activeId, images]);
+
   const removeImages = (ids: string[]) => {
     images.filter((i) => ids.includes(i.id)).forEach((i) => URL.revokeObjectURL(i.url));
     setImages((cur) => cur.filter((i) => !ids.includes(i.id)));
@@ -467,7 +494,6 @@ export function App() {
 
   /* ---------- output ---------- */
   const css = buildCSS(afterG, beforeG);
-  const parts = buildParts(afterG, beforeG);
   const copy = () => {
     const fallback = () => notify('Copy failed. Use the Copy button on each field');
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(css).then(() => notify('All CSS copied'), fallback);
@@ -476,15 +502,28 @@ export function App() {
   return (
     <>
       <header className="top">
-        <div className="presets" role="group" aria-label="Presets">
-          <span className="hint-l">Presets</span>
-          {PRESETS.map((p) => (
-            <button key={p.name} className={'btn sm' + (image?.blank && image.w === p.w && image.h === p.h && css === p.css ? ' primary' : '')} onClick={() => applyPreset(p)}>
-              {p.name}
-            </button>
-          ))}
+        <div className="sizebar">
+          <button
+            className="btn sm sizebtn"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setSizeQuery('');
+              setSizeOpen(true);
+            }}
+          >
+            {image?.blank ? `${image.w}×${image.h}` : 'Pick a size'} ▾
+          </button>
         </div>
         <div className="top-actions">
+          <div className="seg" role="group" aria-label="Color mode">
+            {(['light', 'dark', 'system'] as const).map((t) => (
+              <button key={t} className={'segbtn' + (theme === t ? ' on' : '')} aria-pressed={theme === t} aria-label={t === 'system' ? 'Auto (system)' : t === 'light' ? 'Light mode' : 'Dark mode'} title={t === 'system' ? 'Auto (system)' : t === 'light' ? 'Light mode' : 'Dark mode'} onClick={() => setTheme(t)}>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d={THEME_ICONS[t]} />
+                </svg>
+              </button>
+            ))}
+          </div>
           <button className="btn primary" onClick={() => fileRef.current?.click()}>
             Upload images
           </button>
@@ -517,70 +556,90 @@ export function App() {
               </span>
             </h2>
             <CssEditor css={css} marks={stopLineMarks(css, afterG, beforeG)} selectedIds={selection} onApply={applyCss} />
-            <details>
-              <summary>Copy parts separately</summary>
-              <div className="parts">
-            {parts.vars && <CodeField title="Variable" code={parts.vars} onNotify={notify} />}
-            {parts.before && <CodeField title="::before" code={parts.before} onNotify={notify} />}
-            <CodeField title="::after" code={parts.after} onNotify={notify} />
-              </div>
-            </details>
           </div>
         </aside>
 
         <section className="stage-col" aria-label="Preview">
-          <div className="seg sizegroups" role="group" aria-label="Size set">
-            {(Object.keys(SIZE_GROUPS) as SizeGroup[]).map((k) => (
-              <button key={k} className={'segbtn' + (sizeGroup === k ? ' on' : '')} onClick={() => setSizeGroup(k)}>
-                {k}
-              </button>
-            ))}
-          </div>
-          <div className="sizetabs" role="tablist" aria-label="Stage size">
-            {SIZE_GROUPS[sizeGroup].map(([label, w, h]) => {
-              const existing = images.find((i) => i.blank && i.w === w && i.h === h);
-              const on = !!image?.blank && image.w === w && image.h === h;
-              return (
-                <button
-                  key={label}
-                  role="tab"
-                  aria-selected={on}
-                  className={'sizetab' + (on ? ' sel' : '') + (existing ? ' has' : '')}
-                  onClick={() => {
+          {sizeOpen && (
+            <div className="modal-back" onPointerDown={(e) => e.target === e.currentTarget && setSizeOpen(false)}>
+              <div className="modal" role="dialog" aria-modal="true" aria-label="Choose stage size">
+                <div className="modal-head">
+                  <b>Stage size</b>
+                  <button className="del" aria-label="Close" onClick={() => setSizeOpen(false)}>
+                    &times;
+                  </button>
+                </div>
+              <input
+                type="search"
+                className="sizesearch"
+                placeholder="Search sizes, e.g. 728, 300x250 or leaderboard"
+                aria-label="Search stage sizes"
+                autoFocus
+                value={sizeQuery}
+                onChange={(e) => setSizeQuery(e.target.value)}
+              />
+              {(Object.keys(SIZE_GROUPS) as SizeGroup[]).map((k) => {
+                const q = sizeQuery.trim().toLowerCase().replace(/\s+/g, '');
+                const list = SIZE_GROUPS[k].filter(([label, w, h]) => !q || `${w}x${h} ${w}×${h} ${label} ${k}`.toLowerCase().replace(/\s+/g, '').includes(q.replace('×', 'x')));
+                if (!list.length) return null;
+                return (
+                <section key={k} className="sizesec">
+                  <h3>{k}</h3>
+                  <div className="sizetabs">
+                    {list.map(([label, w, h]) => {
+                      const existing = images.find((i) => i.blank && i.w === w && i.h === h);
+                      const on = !!image?.blank && image.w === w && image.h === h;
+                      return (
+                        <button
+                          key={label}
+                          title={label}
+                          aria-pressed={on}
+                          className={'sizetab' + (on ? ' sel' : '') + (existing ? ' has' : '')}
+                          onClick={() => {
+                            if (existing) {
+                              setActiveId(existing.id);
+                              setExtraIds([]);
+                            } else addBlank(w, h, label);
+                            setSizeOpen(false);
+                          }}
+                        >
+                          <b>
+                            {w}×{h}
+                          </b>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+                );
+              })}
+              <section className="sizesec">
+                <h3>Custom</h3>
+                <form
+                  className="sizetab custom"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const w = Math.round(clamp(customW, 16, 10000));
+                    const h = Math.round(clamp(customH, 16, 10000));
+                    const existing = images.find((i) => i.blank && i.w === w && i.h === h);
                     if (existing) {
                       setActiveId(existing.id);
                       setExtraIds([]);
-                    } else addBlank(w, h, label);
+                    } else addBlank(w, h, 'Custom');
+                    setSizeOpen(false);
                   }}
                 >
-                  <b>
-                    {w}×{h}
-                  </b>
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-            <form
-              className="sizetab custom"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const w = Math.round(clamp(customW, 16, 10000));
-                const h = Math.round(clamp(customH, 16, 10000));
-                const existing = images.find((i) => i.blank && i.w === w && i.h === h);
-                if (existing) {
-                  setActiveId(existing.id);
-                  setExtraIds([]);
-                } else addBlank(w, h, 'Custom');
-              }}
-            >
-              <input type="number" aria-label="Custom width" min={16} max={10000} value={customW} onChange={(e) => setCustomW(Number(e.target.value))} />
-              <span>×</span>
-              <input type="number" aria-label="Custom height" min={16} max={10000} value={customH} onChange={(e) => setCustomH(Number(e.target.value))} />
-              <button className="btn sm" type="submit">
-                Add custom
-              </button>
-            </form>
-          </div>
+                  <input type="number" aria-label="Custom width" min={16} max={10000} value={customW} onChange={(e) => setCustomW(Number(e.target.value))} />
+                  <span>×</span>
+                  <input type="number" aria-label="Custom height" min={16} max={10000} value={customH} onChange={(e) => setCustomH(Number(e.target.value))} />
+                  <button className="btn sm" type="submit">
+                    Add custom
+                  </button>
+                </form>
+              </section>
+              </div>
+            </div>
+          )}
           <div className="toolbar">
             <div className="seg" role="group" aria-label="Layer being edited" title="::after paints on top of ::before. The CSS always includes z-index 1 (::before) and 2 (::after).">
               {(['after', 'before'] as const).map((l) => {
@@ -631,7 +690,7 @@ export function App() {
               Edge visibility {edgeThr}%
               <input type="range" min={1} max={50} value={edgeThr} onChange={(e) => setEdgeThr(Number(e.target.value))} style={{ width: 80, marginLeft: 6 }} />
             </label>
-            <span className="hint">{image ? `${image.name} · ${image.w}×${image.h}` : SAMPLE_INFO}</span>
+            <span className="hint">{image ? `${image.name} · ${image.w}×${image.h}` : ''}</span>
           </div>
           <Stage
             gradient={g}
@@ -665,10 +724,6 @@ export function App() {
             </button>
           </div>
           <div className="thumbs" role="listbox" aria-label="Images" aria-multiselectable="true">
-            <button className={'thumb sample-thumb' + (!image ? ' sel' : '')} role="option" aria-selected={!image} onClick={() => { setActiveId(null); setExtraIds([]); }}>
-              Sample
-              <span className="thumb-ov" style={{ background: overlayFor('sample') }} />
-            </button>
             {images.map((im) => {
               const sel = im.id === activeId || extraIds.includes(im.id);
               return (
@@ -750,6 +805,18 @@ export function App() {
               <span className="pal">
                 <input type="color" aria-label="Stage background color" value={bg} onChange={(e) => setBg(e.target.value)} />
                 <span className="eff">{bg}</span>
+                {[['Black', '#000000'], ['White', '#ffffff']].map(([name, hex]) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    className={'bgchip' + (bg.toLowerCase() === hex ? ' on' : '')}
+                    style={{ background: hex }}
+                    aria-label={`${name} background`}
+                    aria-pressed={bg.toLowerCase() === hex}
+                    title={name}
+                    onClick={() => setBg(hex)}
+                  />
+                ))}
               </span>
             </label>
             {image?.blank ? (
@@ -784,6 +851,14 @@ export function App() {
                 Save version
               </button>
             </form>
+            <div className="presets" role="group" aria-label="Presets">
+              <span className="hint-l">Presets</span>
+              {PRESETS.map((p) => (
+                <button key={p.name} className={'btn sm' + (image?.blank && image.w === p.w && image.h === p.h && css === p.css ? ' primary' : '')} onClick={() => applyPreset(p)}>
+                  {p.name}
+                </button>
+              ))}
+            </div>
             {versions.length === 0 ? (
               <p className="sub">Save a snapshot of this stage's gradient. Each size keeps its own versions.</p>
             ) : (
