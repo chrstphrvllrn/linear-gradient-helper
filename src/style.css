@@ -243,3 +243,8 @@ textarea.codearea:focus { border-color: var(--accent); outline: none; }
 .codeline { height: 19.2px; }
 .codeline.mark { background: color-mix(in srgb, var(--g) 14%, transparent); box-shadow: inset 3px 0 0 var(--g); }
 .codeline.hot { background: color-mix(in srgb, var(--g) 42%, transparent); box-shadow: inset 4px 0 0 var(--g); }
+
+.sizegroups { margin-bottom: 6px; }
+.sizetab.custom { display: flex; align-items: center; gap: 6px; cursor: default; }
+.sizetab.custom input { width: 64px; padding: 4px 6px; }
+.sizegroups .segbtn.on { background: var(--accent); color: var(--accent-fg); }

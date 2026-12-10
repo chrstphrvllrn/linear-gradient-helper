@@ -30,13 +30,30 @@ import { PRESETS, type Preset } from './presets';
 import { Track } from './Track';
 import { deleteImage, freshWorks, loadImages, loadState, saveImage, saveState } from './storage';
 
-const SIZES = [
-  ['Story', 1080, 1920],
-  ['Square', 1080, 1080],
-  ['Landscape', 1920, 1080],
-  ['Portrait', 1080, 1350],
-  ['Tall portrait', 1000, 1500],
-] as const;
+const SIZE_GROUPS = {
+  Social: [
+    ['Story', 1080, 1920],
+    ['Square', 1080, 1080],
+    ['Landscape', 1920, 1080],
+    ['Portrait', 1080, 1350],
+    ['Tall portrait', 1000, 1500],
+  ],
+  'Display banners': [
+    ['Medium rectangle', 300, 250],
+    ['Leaderboard', 728, 90],
+    ['Large rectangle', 336, 280],
+    ['Half page', 300, 600],
+    ['Skyscraper', 120, 600],
+    ['Wide skyscraper', 160, 600],
+    ['Billboard', 970, 250],
+    ['Large leaderboard', 970, 90],
+    ['Banner', 468, 60],
+    ['Large mobile banner', 320, 100],
+    ['Mobile banner', 320, 50],
+    ['Mobile leaderboard', 300, 50],
+  ],
+} as const satisfies Record<string, readonly (readonly [string, number, number])[]>;
+type SizeGroup = keyof typeof SIZE_GROUPS;
 
 const SAMPLE_INFO = 'Sample screen · drop, paste or upload screenshots';
 
@@ -54,6 +71,9 @@ export function App() {
     return w;
   });
   const [edgeThr, setEdgeThr] = useState(4);
+  const [sizeGroup, setSizeGroup] = useState<SizeGroup>('Social');
+  const [customW, setCustomW] = useState(728);
+  const [customH, setCustomH] = useState(90);
   const [images, setImages] = useState<ImageInfo[]>(firstBlank ? [firstBlank] : []);
   const [activeId, setActiveId] = useState<string | null>(saved ? saved.activeImageId : firstBlank!.id);
   const [extraIds, setExtraIds] = useState<string[]>(saved?.compareIds ?? []);
@@ -509,8 +529,15 @@ export function App() {
         </aside>
 
         <section className="stage-col" aria-label="Preview">
+          <div className="seg sizegroups" role="group" aria-label="Size set">
+            {(Object.keys(SIZE_GROUPS) as SizeGroup[]).map((k) => (
+              <button key={k} className={'segbtn' + (sizeGroup === k ? ' on' : '')} onClick={() => setSizeGroup(k)}>
+                {k}
+              </button>
+            ))}
+          </div>
           <div className="sizetabs" role="tablist" aria-label="Stage size">
-            {SIZES.map(([label, w, h]) => {
+            {SIZE_GROUPS[sizeGroup].map(([label, w, h]) => {
               const existing = images.find((i) => i.blank && i.w === w && i.h === h);
               const on = !!image?.blank && image.w === w && image.h === h;
               return (
@@ -533,6 +560,26 @@ export function App() {
                 </button>
               );
             })}
+            <form
+              className="sizetab custom"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const w = Math.round(clamp(customW, 16, 10000));
+                const h = Math.round(clamp(customH, 16, 10000));
+                const existing = images.find((i) => i.blank && i.w === w && i.h === h);
+                if (existing) {
+                  setActiveId(existing.id);
+                  setExtraIds([]);
+                } else addBlank(w, h, 'Custom');
+              }}
+            >
+              <input type="number" aria-label="Custom width" min={16} max={10000} value={customW} onChange={(e) => setCustomW(Number(e.target.value))} />
+              <span>×</span>
+              <input type="number" aria-label="Custom height" min={16} max={10000} value={customH} onChange={(e) => setCustomH(Number(e.target.value))} />
+              <button className="btn sm" type="submit">
+                Add custom
+              </button>
+            </form>
           </div>
           <div className="toolbar">
             <div className="seg" role="group" aria-label="Layer being edited" title="::after paints on top of ::before. The CSS always includes z-index 1 (::before) and 2 (::after).">
